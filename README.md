@@ -108,11 +108,18 @@ The CLI begins with a language menu:
 3. Python - 25 complete programs
 
 After selecting a language, it shows the same seven groups and 25 data structures. For each
-structure, choose either the complete language-specific program/use cases or the live debug trace.
+structure, choose:
+
+1. Complete language-specific program and use cases.
+2. Live execution with real function/line/loop/local tracing for the selected language.
+3. The shared operation visualizer trace.
+
 After selecting an operation, the trace shows:
 
 - Main logic, dispatch handler, watched variables, loops, invariant, and complexity.
 - Complete standalone C++ program with line numbers and practical use cases.
+- Live-execute the complete selected C++/Java/Python program and trace functions, source lines,
+  repeated loops, local data, stack frames, returns, heap state, and debugger output.
 - C++ source handler location.
 - Live pseudocode and state for every step.
 - Conceptual call stack and logical heap/storage addresses.
@@ -129,6 +136,11 @@ python runManually.py --list --language python
 python runManually.py --language cpp --structure singly_linked_list --show-program
 python runManually.py --language java --structure heap --show-program
 python runManually.py --language python --structure bfs --show-program --save-program C:\temp\bfs_demo.py
+python runManually.py --language python --structure queue --live
+python runManually.py --language java --structure stack --live
+python runManually.py --language cpp --structure heap --live
+python runManually.py --language python --structure queue --live --live-delay 0.8
+python runManually.py --language java --structure stack --live --live-manual
 python runManually.py --structure singly_linked_list --operation insert --value 42 --index 2 --auto
 python runManually.py --structure heap --operation insert --initial 3,7,12 --value 4 --auto --delay 0
 ```
@@ -142,6 +154,8 @@ For every selected topic:
 - Dark default theme with responsive cards and SVG/DOM visuals.
 - Overview, Visualizer, Memory & CPU, and Complexity & Use Cases tabs.
 - C++/Java/Python complete-program selector and copyable source in the Overview tab.
+- Live execute and trace button for the selected complete program language.
+- Browser live traces display one instruction at a time (about 0.6 seconds each) instead of dumping all events together.
 - Dynamic list, pointer, stack, queue, hash bucket, tree, heap, graph, matrix, range-tree, and disjoint-set views.
 - Play, pause, previous, next, reset, and speed controls.
 - Highlighted allocations, comparisons, active/freed slots, and pointer transitions.
@@ -179,8 +193,17 @@ The catalog currently contains 25 structures. Group and topic descriptions, comp
 - `programs/java_catalog.py`: complete standalone Java examples for every structure.
 - `programs/python_catalog.py`: complete standalone Python examples for every structure.
 - `programs/languages.py`: language-to-program catalog routing.
+- `programs/live_debugger.py`: Python `sys.settrace`, Java JDB, and C++ GDB live execution adapters.
 
 The browser sends approved numeric state to `/api/execute`. `run.py` validates the structure/operation and runs either the C++ executable or reference implementation. No remote API is called.
+
+Live complete-program execution uses the language's available local tooling:
+
+- Python: built-in `sys.settrace`; no optional debugger is needed.
+- Java: `javac` plus `jdb` for line breakpoints, stack, and locals. Without `jdb`, the
+  program still runs normally and reports that line tracing is unavailable.
+- C++: g++/clang++ plus GDB for line breakpoints, stack, and locals. Without the
+  compiler/debugger, the UI reports the exact missing tool instead of failing silently.
 
 ## Requirements
 

@@ -8,6 +8,7 @@ import tempfile
 import threading
 import unittest
 import urllib.request
+from unittest import mock
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -19,6 +20,12 @@ APP = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(APP)
 from programs.catalog import PROGRAMS
 from programs.languages import LANGUAGE_PROGRAMS
+from programs.live_debugger import run_java, run_python
+
+MANUAL_SPEC = importlib.util.spec_from_file_location("dsvl_manual", ROOT / "runManually.py")
+assert MANUAL_SPEC and MANUAL_SPEC.loader
+MANUAL = importlib.util.module_from_spec(MANUAL_SPEC)
+MANUAL_SPEC.loader.exec_module(MANUAL)
 
 
 class DataStructuresVisualLearningTests(unittest.TestCase):
@@ -60,6 +67,36 @@ class DataStructuresVisualLearningTests(unittest.TestCase):
         })
         self.assertGreater(heap_trace["totals"]["comparisons"], 0)
         self.assertTrue(any(step["kind"] == "compare" for step in heap_trace["steps"]))
+
+    def test_out_of_range_insert_explains_actual_index(self) -> None:
+        trace = APP.reference_trace({
+            "structure": "vector",
+            "operation": "insert",
+            "value": 42,
+            "index": 67,
+            "initial": [3, 7, 12, 18, 25],
+        })
+        self.assertEqual(trace["finalState"], [3, 7, 12, 18, 25, 42])
+        explanations = " ".join(step["explanation"] for step in trace["steps"])
+        self.assertIn("index 67", explanations)
+        self.assertIn("index 5", explanations)
+        self.assertIn("append to the end", explanations)
+        self.assertTrue(all(
+            "before_state" in step and "after_state" in step
+            for step in trace["steps"]
+        ))
+
+    def test_custom_input_prompt_explains_vector_positions(self) -> None:
+        with mock.patch(
+            "builtins.input",
+            side_effect=["3,7,12,18,25", "42", "67"],
+        ):
+            payload = MANUAL.collect_custom_inputs(
+                APP.STRUCTURES["vector"], "insert"
+            )
+        self.assertEqual(payload["initial"], [3, 7, 12, 18, 25])
+        self.assertEqual(payload["value"], 42)
+        self.assertEqual(payload["index"], 67)
 
     def test_payload_rejects_invalid_structure_and_types(self) -> None:
         with self.assertRaises(ValueError):
@@ -113,6 +150,33 @@ class DataStructuresVisualLearningTests(unittest.TestCase):
                 program = json.load(response)
             self.assertEqual(program["label"], "Java")
             self.assertIn("class Main", program["source"])
+            live_request = urllib.request.Request(
+                f"{base}/api/live",
+                data=json.dumps({
+                    "language": "python",
+                    "structure": "queue",
+                }).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(live_request, timeout=20) as response:
+                live = json.load(response)
+            self.assertTrue(live["ok"])
+            self.assertGreater(len(live["events"]), 5)
+            self.assertTrue(any(event["kind"] == "loop" for event in live["events"]))
+            cpp_live_request = urllib.request.Request(
+                f"{base}/api/live",
+                data=json.dumps({
+                    "language": "cpp",
+                    "structure": "vector",
+                }).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(cpp_live_request, timeout=20) as response:
+                cpp_live = json.load(response)
+            self.assertTrue(cpp_live["ok"])
+            self.assertTrue(cpp_live["events"])
             request = urllib.request.Request(
                 f"{base}/api/execute",
                 data=json.dumps({
@@ -159,6 +223,25 @@ class DataStructuresVisualLearningTests(unittest.TestCase):
         self.assertIn("LOGICAL HEAP / STORAGE", completed.stdout)
         self.assertIn("Rewire pointers", completed.stdout)
         self.assertIn("Final state", completed.stdout)
+
+    def test_cpp_live_mode_never_returns_error_without_compiler(self) -> None:
+        completed = subprocess.run(
+            [
+                sys.executable, str(ROOT / "runManually.py"),
+                "--language", "cpp",
+                "--structure", "vector",
+                "--live",
+                "--live-delay", "0",
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn("Success: True", completed.stdout)
+        self.assertNotIn("No C++17 g++/clang++ compiler is available.", completed.stdout)
 
     def test_manual_debugger_lists_all_programs(self) -> None:
         completed = subprocess.run(
@@ -215,6 +298,24 @@ class DataStructuresVisualLearningTests(unittest.TestCase):
                         0,
                         completed.stderr or completed.stdout,
                     )
+
+    def test_python_live_tracer_reports_lines_locals_and_loops(self) -> None:
+        result = run_python(LANGUAGE_PROGRAMS["python"]["queue"])
+        self.assertTrue(result["ok"])
+        self.assertTrue(any(event["kind"] == "loop" for event in result["events"]))
+        self.assertTrue(any(event["locals"] for event in result["events"]))
+        self.assertIn("parse", result["output"])
+
+    def test_java_jdb_reports_breakpoint_events_when_available(self) -> None:
+        if not APP.shutil.which("jdb") or not APP.shutil.which("javac"):
+            self.skipTest("JDB/JDK is not available on this machine")
+        result = run_java(LANGUAGE_PROGRAMS["java"]["stack"], max_steps=20)
+        self.assertTrue(result["ok"], result["error"])
+        self.assertGreater(len(result["events"]), 1)
+        self.assertTrue(any(event["function"] == "main" for event in result["events"]))
+        self.assertTrue(any(event["locals"] for event in result["events"]))
+        self.assertIn("12", result.get("program_output", ""))
+        self.assertNotIn("Breakpoint hit:", result.get("program_output", ""))
 
     def test_all_java_programs_compile_when_javac_exists(self) -> None:
         javac = APP.shutil.which("javac")

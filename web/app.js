@@ -97,8 +97,12 @@ function selectStructure(group, item) {
   $("#complexity-grid").innerHTML = complexityMarkup(item.complexity);
   $("#learn-complexity").innerHTML = complexityMarkup(item.complexity);
   $("#visual-kind").textContent = item.kind.replaceAll("_", " ");
+  const graph = item.kind === "graph" || item.kind === "graph_matrix";
+  $("#value-label").textContent = graph ? "Start vertex / data value" : "Data value";
+  $("#index-label").textContent = graph ? "Optional traversal metadata" : "Position (0 = first; size = end)";
   loadProgram();
   $("#operation").innerHTML = item.operations.map(value => `<option value="${value}">${value.replaceAll("_", " ")}</option>`).join("");
+  updateInputGuide();
   $("#learning-points").innerHTML = [
     `Watch ${item.kind.replaceAll("_", " ")} state transition and invariant preservation.`,
     "Compare active cells, allocations, and logical memory between steps.",
@@ -190,6 +194,37 @@ function clearTrace() {
   updateMetrics(null);
 }
 
+function updateInputGuide() {
+  if (!state.structure) return;
+  const graph = state.structure.kind === "graph" || state.structure.kind === "graph_matrix";
+  const initial = $("#initial-input").value.split(",").map(value => value.trim()).filter(Boolean);
+  const index = Number($("#index-input").value);
+  const value = Number($("#value-input").value);
+  if (graph) {
+    const count = Math.max(4, initial.length);
+    const actual = Math.min(Math.max(value, 0), count - 1);
+    $("#input-guide").textContent =
+      `Value ${value} is a graph vertex ID (vertices are 0..${count - 1}). ` +
+      (actual === value ? `Traversal starts at vertex ${value}.` : `It will start at vertex ${actual}.`);
+    return;
+  }
+  const operation = $("#operation").value;
+  const positionOps = ["insert", "remove", "update", "union", "find"];
+  if (positionOps.includes(operation)) {
+    const actual = Math.min(Math.max(index, 0), initial.length);
+    const action = operation === "insert"
+      ? (actual === index ? `Insert ${value} at position ${actual}.`
+        : `Position ${index} is outside 0..${initial.length}; use position ${actual}, which means append at the end.`)
+      : `Use position ${index} for ${operation}.`;
+    $("#input-guide").textContent =
+      `${operation === "insert" ? `Current values: [${initial.join(", ")}]. ` : ""}` +
+      `${action} The data value ${value} is not a vertex or memory address.`;
+  } else {
+    $("#input-guide").textContent =
+      `Value ${value} is the data processed by ${operation}; no position is required.`;
+  }
+}
+
 function currentStep() {
   if (!state.trace || state.step < 0) return null;
   return state.trace.steps[Math.min(state.step, state.trace.steps.length - 1)];
@@ -201,7 +236,9 @@ function renderStep() {
   $("#metric-step").textContent = `${state.step + 1} / ${state.trace.steps.length}`;
   $("#step-kind").textContent = step.kind.toUpperCase();
   $("#step-title").textContent = step.title;
-  $("#step-description").textContent = step.description;
+  $("#step-description").textContent = step.explanation
+    ? `${step.description}\n\n${step.explanation}`
+    : step.description;
   $("#pseudocode").textContent = step.pseudocode;
   updateMetrics(step);
   renderVisualization(step);
@@ -463,6 +500,10 @@ async function exitSession() {
 }
 
 $("#structure-search").addEventListener("input", event => renderCatalog(event.target.value));
+$("#operation").addEventListener("change", updateInputGuide);
+$("#value-input").addEventListener("input", updateInputGuide);
+$("#index-input").addEventListener("input", updateInputGuide);
+$("#initial-input").addEventListener("input", updateInputGuide);
 $("#program-language").addEventListener("change", event => {
   state.language = event.target.value;
   loadProgram();
@@ -473,6 +514,57 @@ $("#copy-program").addEventListener("click", async () => {
     toast("Complete program copied.");
   } catch (_) {
     toast("Clipboard permission was denied. Select and copy the code manually.");
+  }
+});
+$("#live-program").addEventListener("click", async () => {
+  if (!state.structure) return;
+  const button = $("#live-program");
+  button.disabled = true;
+  button.textContent = "Tracing...";
+  $("#live-program-result").hidden = false;
+  $("#live-program-events").innerHTML = '<div class="muted-text">Compiling/running the selected language...</div>';
+  try {
+    const result = await api("/api/live", {
+      method: "POST",
+      body: JSON.stringify({language: state.language, structure: state.structure.id})
+    });
+    $("#live-program-events").innerHTML = "";
+    const events = (result.events || []).slice(0, 100);
+    if (!events.length) {
+      $("#live-program-events").innerHTML = `<div class="muted-text">No line events were available.</div>`;
+    }
+    for (const event of events) {
+      const item = document.createElement("div");
+      item.className = `event ${event.kind}`;
+      item.innerHTML = `
+        <strong>${event.step}. ${event.function}() at line ${event.line}</strong>
+        <span>${event.source}</span>
+        <div class="live-event-locals">${Object.entries(event.locals || {}).map(([key, value]) => `${key} = ${value}`).join("\n")}</div>
+      `;
+      $("#live-program-events").appendChild(item);
+      $("#live-program-events").lastElementChild?.scrollIntoView({behavior: "smooth", block: "nearest"});
+      await new Promise(resolve => setTimeout(resolve, 600));
+    }
+    if ((result.events || []).length > events.length) {
+      const note = document.createElement("div");
+      note.className = "muted-text";
+      note.textContent = `Showing the first ${events.length} of ${result.events.length} events.`;
+      $("#live-program-events").appendChild(note);
+    }
+    $("#live-program-output").textContent = [
+      `Tool: ${result.tool}`,
+      `Success: ${result.ok}`,
+      result.program_output || ((!result.events?.length || !result.ok) ? (result.output || "") : ""),
+      result.error || ""
+    ].filter(Boolean).join("\n\n");
+    toast(result.ok ? "Live execution completed." : "Live execution returned a tool diagnostic.");
+  } catch (error) {
+    $("#live-program-events").innerHTML = "";
+    $("#live-program-output").textContent = error.message;
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Live execute and trace";
   }
 });
 $("#run-button").addEventListener("click", runTrace);

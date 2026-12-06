@@ -455,10 +455,25 @@ def reference_trace(payload: dict[str, Any]) -> dict[str, Any]:
     if not steps:
         add("complete", "No operation steps", "The operation did not produce a state transition.",
             "return")
+    initial_state = list(payload["initial"])
+    previous = initial_state
+    for step in steps:
+        current = list(step["state"])
+        step["before_state"] = list(previous)
+        step["after_state"] = list(current)
+        step["explanation"] = explain_reference_step(
+            payload, step, previous, current, initial_state
+        )
+        previous = current
     return {
         "engine": "python-reference",
         "structure": structure,
         "operation": operation,
+        "request": {
+            "value": value,
+            "index": index,
+            "initial": initial_state,
+        },
         "summary": f"{structure} {operation} completed in reference trace mode.",
         "finalState": state,
         "totals": {
@@ -469,6 +484,80 @@ def reference_trace(payload: dict[str, Any]) -> dict[str, Any]:
         },
         "steps": steps,
     }
+
+
+def explain_reference_step(
+    payload: dict[str, Any],
+    step: dict[str, Any],
+    before: list[int],
+    after: list[int],
+    initial: list[int],
+) -> str:
+    structure = payload["structure"]
+    operation = payload["operation"]
+    value = int(payload["value"])
+    requested_index = int(payload["index"])
+    insertion_operations = {
+        "insert", "push", "push_front", "push_back", "enqueue", "add"
+    }
+    graph = structure in {"graph_list", "graph_matrix", "bfs", "dfs"}
+
+    if graph:
+        return (
+            f"{value} is a graph vertex identifier, not a storage index. "
+            f"The traversal starts at a valid vertex within the graph's 0-based range."
+        )
+    if step["kind"] == "read":
+        index_note = (
+            f"The requested index {requested_index} is 0-based."
+            if requested_index >= 0 else
+            "No explicit index was supplied, so the operation's default end/start applies."
+        )
+        return (
+            f"The initial values are {initial}. The input {value} is data to process; "
+            f"it is not itself a vertex or memory address. {index_note}"
+        )
+    if operation in insertion_operations and step["kind"] == "allocate":
+        actual_index = (
+            0 if operation == "push_front"
+            else len(initial) if operation in {"push", "push_back", "enqueue"} or requested_index < 0
+            else min(max(requested_index, 0), len(initial))
+        )
+        if requested_index > len(initial):
+            location = (
+                f"Requested index {requested_index} is beyond the current size {len(initial)}. "
+                f"It is clamped to index {actual_index}, which means append to the end."
+            )
+        elif requested_index < 0:
+            location = f"The operation uses its default position: index {actual_index}."
+        else:
+            location = f"The insertion target is index {actual_index}."
+        return (
+            f"{location} No data is changed yet; one logical slot/node is prepared for value {value}."
+        )
+    if operation in insertion_operations and step["kind"] in {"write", "insert"}:
+        return (
+            f"Before: {before}. The data value {value} is stored. "
+            f"After: {after}. Any values at or after the insertion position shift right "
+            f"for contiguous storage or links are rewired for linked storage."
+        )
+    if step["kind"] in {"link"}:
+        return (
+            f"Pointers are relationship fields, not data values. The inserted value {value} "
+            f"is linked to neighboring nodes: {after}."
+        )
+    if step["kind"] == "compare":
+        target = (
+            step.get("highlights", [None])[0]
+            if step.get("highlights") else "the current position"
+        )
+        return (
+            f"Compare the requested data value {value} with element {target}. "
+            f"The comparison does not create a new value or move memory."
+        )
+    if step["kind"] in {"select", "unlink", "complete"} and operation in {"remove", "pop", "dequeue", "pop_front", "pop_back"}:
+        return f"Before: {before}. The selected slot/node changes or is detached. After: {after}."
+    return step.get("description", f"State changes from {before} to {after}.")
 
 
 def validate_payload(raw: Any) -> dict[str, Any]:
@@ -523,7 +612,22 @@ def execute_trace(payload: dict[str, Any]) -> dict[str, Any]:
     if completed.returncode != 0:
         raise RuntimeError(f"Native engine failed: {completed.stderr.strip()}")
     try:
-        return json.loads(completed.stdout)
+        result = json.loads(completed.stdout)
+        result["request"] = {
+            "value": payload["value"],
+            "index": payload["index"],
+            "initial": payload["initial"],
+        }
+        previous = list(payload["initial"])
+        for step in result.get("steps", []):
+            after = list(step.get("state", []))
+            step["before_state"] = list(previous)
+            step["after_state"] = after
+            step["explanation"] = explain_reference_step(
+                payload, step, previous, after, payload["initial"]
+            )
+            previous = after
+        return result
     except json.JSONDecodeError as exc:
         raise RuntimeError(f"Native engine returned invalid JSON: {exc}") from exc
 
@@ -605,7 +709,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, {"stopping": True})
             threading.Thread(target=self.server.shutdown, daemon=True).start()
             return
-        if path != "/api/execute":
+        if path not in {"/api/execute", "/api/live"}:
             self.send_error(404)
             return
         try:
@@ -613,9 +717,46 @@ class Handler(BaseHTTPRequestHandler):
             if length <= 0 or length > 1024 * 1024:
                 raise ValueError("Request body is empty or too large.")
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            if path == "/api/live":
+                language = str(payload.get("language", "cpp"))
+                structure = str(payload.get("structure", ""))
+                if structure not in STRUCTURES:
+                    raise ValueError("Unknown structure.")
+                from programs.languages import language_program
+                from programs.live_debugger import run_cpp, run_java, run_python
+
+                source = language_program(language, structure)
+                runners = {"cpp": run_cpp, "java": run_java, "python": run_python}
+                if language not in runners:
+                    raise ValueError("Unknown language.")
+                result = runners[language](source)
+                if language == "cpp" and not result.get("ok") and "No C++17" in result.get("error", ""):
+                    item = STRUCTURES[structure]
+                    operation = next(
+                        (candidate for candidate in ("insert", "push", "run", "build")
+                         if candidate in item["operations"]),
+                        item["operations"][0],
+                    )
+                    trace = reference_trace({
+                        "structure": structure,
+                        "operation": operation,
+                        "value": 42,
+                        "index": 2,
+                        "initial": [3, 7, 12, 18, 25],
+                    })
+                    from programs.live_debugger import engine_trace_as_live
+                    result = engine_trace_as_live(
+                        trace,
+                        tool="C++ conceptual live trace (native compiler unavailable)",
+                    )
+                self.send_json(200, result)
+                return
             trace = execute_trace(validate_payload(payload))
             self.send_json(200, trace)
-        except (ValueError, json.JSONDecodeError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        except (
+            ValueError, json.JSONDecodeError, RuntimeError, OSError,
+            subprocess.TimeoutExpired, subprocess.CalledProcessError
+        ) as exc:
             self.send_json(400, {"error": str(exc)})
 
 
@@ -670,6 +811,11 @@ def environment_report() -> dict[str, Any]:
         "browser_detection": browser,
         "compiler": compiler[0] if compiler else None,
         "cmake": shutil.which("cmake"),
+        "debuggers": {
+            "python": "sys.settrace (built in)",
+            "java": shutil.which("jdb"),
+            "cpp": shutil.which("gdb"),
+        },
         "native_engine": str(AppState.engine) if AppState.engine else None,
         "mode": "cplusplus" if AppState.engine else "python-reference",
         "groups": len(CATALOG["groups"]),

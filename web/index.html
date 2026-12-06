@@ -86,9 +86,17 @@
             <article class="card wide-card program-card">
               <div class="card-heading">
                 <h3 id="program-title">Complete C++ program</h3>
-                <button id="copy-program" class="secondary-button">Copy program</button>
+                <div class="button-row">
+                  <button id="live-program" class="primary-button">Live execute and trace</button>
+                  <button id="copy-program" class="secondary-button">Copy program</button>
+                </div>
               </div>
               <pre id="complete-program">Loading complete program...</pre>
+              <div id="live-program-result" class="live-program-result" hidden>
+                <h4>Live execution events</h4>
+                <div id="live-program-events" class="event-list"></div>
+                <pre id="live-program-output"></pre>
+              </div>
             </article>
           </div>
         </section>
@@ -96,11 +104,12 @@
         <section class="tab-panel" id="tab-visualizer">
           <div class="control-panel">
             <label>Operation <select id="operation"></select></label>
-            <label>Value <input id="value-input" type="number" value="42"></label>
-            <label>Index <input id="index-input" type="number" value="2"></label>
+            <label><span id="value-label">Data value</span> <input id="value-input" type="number" value="42"></label>
+            <label><span id="index-label">Position (0 = first; size = end)</span> <input id="index-input" type="number" value="2"></label>
             <label>Initial values <input id="initial-input" type="text" value="3, 7, 12, 18, 25"></label>
             <button id="run-button" class="primary-button">Run C++ trace</button>
           </div>
+          <div id="input-guide" class="input-guide" aria-live="polite"></div>
 
           <div class="metrics" id="metrics">
             <div><span>Step</span><strong id="metric-step">0 / 0</strong></div>

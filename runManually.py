@@ -13,6 +13,7 @@ from typing import Any
 
 from programs.catalog import line_numbered
 from programs.languages import LANGUAGE_LABELS, language_program
+from programs.live_debugger import engine_trace_as_live, run_cpp, run_java, run_python
 
 ROOT = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("dsvl_runtime", ROOT / "run.py")
@@ -104,6 +105,105 @@ def prompt_initial(default: list[int]) -> list[int] | str:
         return EXIT
     if not raw:
         return list(default)
+    try:
+        values = [int(item.strip()) for item in raw.split(",") if item.strip()]
+        if len(values) > 100:
+            raise ValueError
+        return values
+    except ValueError:
+        print(paint("Expected comma-separated integers; using the default.", "yellow"))
+        return list(default)
+
+
+def collect_custom_inputs(item: dict[str, Any], operation: str) -> dict[str, Any] | str:
+    heading(f"{item['name']} - understand the inputs")
+    print("1. The list of values is the current container state.")
+    print("2. The data value is the item to store/find/remove.")
+    print("3. An index is a position, not a value and not a vertex.")
+    initial = prompt_initial([3, 7, 12, 18, 25])
+    if initial == EXIT:
+        return EXIT
+    print(paint("Current values", "cyan", "bold") + f": {initial}")
+
+    kind = item["kind"]
+    value = 42
+    index = -1
+    graph_kind = kind in {"graph", "graph_matrix"} or item["id"] in {"bfs", "dfs"}
+    linear_kind = kind in {
+        "array", "linked", "circular", "stack", "queue", "skip_list"
+    }
+    value_needed = operation in {
+        "insert", "push", "push_front", "push_back", "enqueue", "search",
+        "peek", "union", "find", "update",
+    }
+    if graph_kind:
+        value_needed = True
+    if value_needed:
+        label = "Start vertex ID" if graph_kind else "Data value to process"
+        value = prompt_int(label, 42)
+        if value == EXIT:
+            return EXIT
+
+    index_needed = (
+        operation in {"insert", "remove", "update", "union", "find"}
+        and (
+            linear_kind
+            or item["id"] in {"segment_tree", "fenwick_tree", "union_find"}
+        )
+    )
+    if index_needed:
+        if operation == "insert":
+            print(paint("\nInsertion positions (0-based)", "green", "bold"))
+            print(f"  0 = before the first value {initial[0] if initial else '(empty list)'}")
+            for position, current in enumerate(initial):
+                if position:
+                    print(f"  {position} = before value {current}")
+            print(f"  {len(initial)} = after the last value (append)")
+        prompt = (
+            "Second element/representative index"
+            if operation in {"union", "find"} and item["id"] == "union_find"
+            else "Index / position to use"
+        )
+        index = prompt_int(prompt, min(2, len(initial)))
+        if index == EXIT:
+            return EXIT
+
+    if operation in {"insert", "push_front", "push_back", "push", "enqueue"}:
+        if index_needed:
+            actual_index = min(max(index, 0), len(initial))
+            if index < 0:
+                explanation = f"Negative position {index} is treated as the structure's end position {actual_index}."
+            elif index > len(initial):
+                explanation = (
+                    f"Position {index} is outside the valid range 0..{len(initial)}. "
+                    f"The visualizer will use position {actual_index}, which means append."
+                )
+            else:
+                explanation = (
+                    f"Position {index} is valid: insert value {value} at that position."
+                )
+        else:
+            explanation = "This structure operation chooses its end/top automatically; no position is required."
+        print(paint("\nWhat will happen", "yellow", "bold") + f": {explanation}")
+    elif graph_kind:
+        vertex_count = max(4, len(initial))
+        if value < 0 or value >= vertex_count:
+            safe_vertex = min(max(value, 0), vertex_count - 1)
+            print(
+                paint("\nWhat will happen", "yellow", "bold")
+                + f": vertex ID {value} is outside 0..{vertex_count - 1}; the start is clamped to {safe_vertex}."
+            )
+    elif index_needed:
+        print(
+            paint("\nWhat will happen", "yellow", "bold")
+            + f": use index {index} to update or remove the selected logical position."
+        )
+    else:
+        print(
+            paint("\nWhat will happen", "yellow", "bold")
+            + f": process data value {value} using the selected {operation} operation."
+        )
+    return {"value": value, "index": index, "initial": initial}
     try:
         values = [int(item.strip()) for item in raw.split(",") if item.strip()]
         if len(values) > 100:
@@ -221,6 +321,23 @@ def show_program_card(item: dict[str, Any], operation: str, payload: dict[str, A
     print(paint("Variables watched", "cyan", "bold") + ": " + ", ".join(variables))
     print(paint("Input", "cyan", "bold") + f": value={payload['value']}, index={payload['index']}, "
           f"initial={payload['initial']}")
+    if item["kind"] in {"graph", "graph_matrix"}:
+        print(
+            paint("Input meaning", "cyan", "bold")
+            + f": value={payload['value']} is a graph vertex ID; index is optional start metadata."
+        )
+    else:
+        actual = min(max(payload["index"], 0), len(payload["initial"])) if payload["index"] >= 0 else len(payload["initial"])
+        bounds = (
+            f"Requested index {payload['index']} is outside 0..{len(payload['initial'])}; "
+            f"the insertion position is clamped to {actual}."
+            if payload["index"] < 0 or payload["index"] > len(payload["initial"])
+            else f"Index {payload['index']} is the requested 0-based position."
+        )
+        print(
+            paint("Input meaning", "cyan", "bold")
+            + f": value={payload['value']} is the data being processed; it is not a vertex or address. {bounds}"
+        )
     print(paint("Invariant", "cyan", "bold") + ": " + invariant_for(item))
     print(paint("Complexity", "cyan", "bold") + ": " + ", ".join(
         f"{key}={value}" for key, value in item["complexity"].items()
@@ -298,6 +415,12 @@ def play_debug_trace(item: dict[str, Any], payload: dict[str, Any], *, auto: boo
     for step in trace["steps"]:
         heading(f"STEP {step['step']}/{len(trace['steps'])}: {step['title']}")
         print(paint(step["kind"].upper(), "yellow", "bold") + " - " + step["description"])
+        if step.get("explanation"):
+            print(paint("WHY / WHAT CHANGED", "green", "bold"))
+            print(step["explanation"])
+        if "before_state" in step:
+            print(paint("Before", "cyan", "bold") + f": {step['before_state']}")
+            print(paint("After ", "cyan", "bold") + f": {step['after_state']}")
         print(paint("PSEUDOCODE", "magenta", "bold"))
         for line in step["pseudocode"].splitlines():
             print("  " + line)
@@ -362,6 +485,129 @@ def program_pause() -> str:
     return BACK
 
 
+def show_live_event(event: dict[str, Any]) -> None:
+    if USE_COLOR and sys.stdout.isatty():
+        sys.stdout.write("\033[2J\033[H")
+    heading(f"LIVE STEP {event.get('step', '?')}: {event.get('kind', 'event').upper()}")
+    print(paint("Function", "cyan", "bold") + f": {event.get('function', '')}")
+    print(paint("Line", "cyan", "bold") + f": {event.get('line', '')}")
+    print(paint("Source", "magenta", "bold") + f": {event.get('source', '')}")
+    if event.get("explanation"):
+        print(paint("Why", "green", "bold") + f": {event['explanation']}")
+    print(paint("Call stack", "blue", "bold"))
+    for frame in event.get("stack", []):
+        print("  " + frame)
+    print(paint("Live locals / data", "green", "bold"))
+    locals_value = event.get("locals", {})
+    if not locals_value:
+        print("  (none visible)")
+    for name, value in locals_value.items():
+        print(f"  {name:<18} = {value}")
+    if event.get("heap"):
+        print(paint("Heap/state", "green", "bold") + f": {event['heap']}")
+    print(
+        paint("Process RSS", "green", "bold")
+        + f": {format_bytes(RUNTIME.process_rss_bytes())}"
+    )
+
+
+def live_execute(
+    item: dict[str, Any],
+    language: str,
+    *,
+    delay: float = 0.75,
+    manual: bool = False,
+    show_raw: bool = False,
+) -> dict[str, Any]:
+    label = LANGUAGE_LABELS[language]
+    source = language_program(language, item["id"])
+    heading(f"LIVE {label.upper()} EXECUTION: {item['name']}")
+    print(
+        paint("What is traced", "cyan", "bold")
+        + ": function calls, source lines, repeated loop lines, local data, "
+          "returns, call stack, and process memory."
+    )
+
+    callback_events = 0
+    auto_pacing = not manual
+    display_enabled = True
+
+    def callback(event: dict[str, Any]) -> None:
+        nonlocal callback_events, auto_pacing, display_enabled
+        if not display_enabled:
+            return
+        callback_events += 1
+        show_live_event(event)
+        if not auto_pacing:
+            try:
+                command = input(
+                    paint("Enter=next instruction  A=auto  0=stop live display: ", "bold")
+                ).strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                command = "a"
+            if command == "a":
+                auto_pacing = True
+            if command == "0":
+                display_enabled = False
+                auto_pacing = True
+        elif delay:
+            time.sleep(delay)
+
+    if language == "python":
+        result = run_python(source, callback=callback)
+    elif language == "java":
+        print(paint("Launching javac + JDB breakpoints...", "yellow"))
+        result = run_java(source, callback=callback)
+    else:
+        print(paint("Launching C++ compiler + debugger...", "yellow"))
+        result = run_cpp(source)
+        if not result.get("ok") and "No C++17" in result.get("error", ""):
+            operation = next(
+                (candidate for candidate in ("insert", "push", "run", "build")
+                 if candidate in item["operations"]),
+                item["operations"][0],
+            )
+            trace = RUNTIME.reference_trace({
+                "structure": item["id"],
+                "operation": operation,
+                "value": 42,
+                "index": 2,
+                "initial": [3, 7, 12, 18, 25],
+            })
+            result = engine_trace_as_live(
+                trace,
+                tool="C++ conceptual live trace (native compiler unavailable)",
+            )
+        if language == "cpp":
+            for event in result.get("events", []):
+                callback(event)
+
+    heading("LIVE PROGRAM RESULT")
+    print(paint("Language", "green", "bold") + f": {label}")
+    print(paint("Tool", "green", "bold") + f": {result.get('tool', '')}")
+    print(
+        paint("Success", "green" if result.get("ok") else "red", "bold")
+        + f": {result.get('ok', False)}"
+    )
+    print(
+        paint("Events", "green", "bold")
+        + f": {len(result.get('events', [])) or callback_events}"
+    )
+    output = result.get("program_output") or result.get("output")
+    if result.get("program_output"):
+        print(paint("\nPROGRAM OUTPUT", "cyan", "bold"))
+        print(result["program_output"])
+    elif output and (
+        language == "python" or not result.get("events") or show_raw or not result.get("ok")
+    ):
+        print(paint("\nPROGRAM / DEBUGGER OUTPUT", "cyan", "bold"))
+        print(output)
+    if result.get("error"):
+        print(paint("\nERROR / TOOL DIAGNOSTIC", "red", "bold"))
+        print(result["error"])
+    return result
+
+
 def interactive_language(language: str) -> str:
     label = LANGUAGE_LABELS[language]
     while True:
@@ -393,7 +639,8 @@ def interactive_language(language: str) -> str:
                     f"{item['name']} - choose how to learn",
                     [
                         (f"View complete {label} program and use cases", "program"),
-                        ("Run and debug an operation", "debug"),
+                        (f"Live execute the complete {label} sample line-by-line", "live"),
+                        ("Run and debug with custom value/index inputs", "debug"),
                     ],
                 )
                 if mode == EXIT:
@@ -406,6 +653,30 @@ def interactive_language(language: str) -> str:
                     if result == EXIT:
                         return EXIT
                     continue
+                if mode == "live":
+                    pace = menu(
+                        "Live instruction speed",
+                        [
+                            ("One line at a time - press Enter for next", "manual"),
+                            ("Slow - 0.8 seconds per instruction", 0.8),
+                            ("Medium - 0.35 seconds per instruction", 0.35),
+                            ("Fast - no delay", 0.0),
+                        ],
+                    )
+                    if pace == EXIT:
+                        return EXIT
+                    if pace == BACK:
+                        continue
+                    live_execute(
+                        item,
+                        language,
+                        delay=0.0 if pace == "manual" else float(pace),
+                        manual=pace == "manual",
+                    )
+                    result = program_pause()
+                    if result == EXIT:
+                        return EXIT
+                    continue
                 operation = menu(
                     f"{item['name']} - choose operation",
                     [(value.replace("_", " ").title(), value) for value in item["operations"]],
@@ -414,14 +685,8 @@ def interactive_language(language: str) -> str:
                     return EXIT
                 if operation == BACK:
                     break
-                value = prompt_int("Value", 42)
-                if value == EXIT:
-                    return EXIT
-                index = prompt_int("Index/start vertex", 2)
-                if index == EXIT:
-                    return EXIT
-                initial = prompt_initial([3, 7, 12, 18, 25])
-                if initial == EXIT:
+                custom = collect_custom_inputs(item, operation)
+                if custom == EXIT:
                     return EXIT
                 auto = menu(
                     "Trace playback",
@@ -437,9 +702,9 @@ def interactive_language(language: str) -> str:
                 payload = RUNTIME.validate_payload({
                     "structure": item["id"],
                     "operation": operation,
-                    "value": value,
-                    "index": index,
-                    "initial": initial,
+                    "value": custom["value"],
+                    "index": custom["index"],
+                    "initial": custom["initial"],
                 })
                 result = play_debug_trace(item, payload, auto=bool(auto), delay=0.4)
                 if result == EXIT:
@@ -501,6 +766,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--index", type=int, default=2)
     parser.add_argument("--initial", default="3,7,12,18,25", help="Comma-separated integers.")
     parser.add_argument("--auto", action="store_true", help="Do not pause between steps.")
+    parser.add_argument("--live", action="store_true",
+                        help="Execute the complete selected-language program with live tracing.")
+    parser.add_argument("--live-delay", type=float, default=0.75,
+                        help="Seconds between live source-line events (default: 0.75).")
+    parser.add_argument("--live-manual", action="store_true",
+                        help="Wait for Enter after every live source line.")
+    parser.add_argument("--raw-debug", action="store_true",
+                        help="Print raw JDB/GDB output after live tracing.")
     parser.add_argument("--delay", type=float, default=0.15, help="Seconds between auto-play steps.")
     parser.add_argument("--show-program", action="store_true", help="Print the complete C++ program for --structure.")
     parser.add_argument("--save-program", type=Path, help="Save the complete C++ program to this path.")
@@ -524,6 +797,15 @@ def main() -> int:
         if args.show_program or args.save_program:
             show_complete_program(item, args.language, save_to=args.save_program)
             return 0
+        if args.live:
+            result = live_execute(
+                item,
+                args.language,
+                delay=max(0.0, args.live_delay),
+                manual=args.live_manual,
+                show_raw=args.raw_debug,
+            )
+            return 0 if result.get("ok") else 3
         RUNTIME.AppState.engine, RUNTIME.AppState.warning = RUNTIME.build_native()
         if RUNTIME.AppState.warning:
             print(paint("Notice: " + RUNTIME.AppState.warning, "yellow"))
