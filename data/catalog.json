@@ -1,0 +1,64 @@
+{
+  "groups": [
+    {
+      "name": "Linear Structures",
+      "items": [
+        {"id":"array","name":"Fixed Array","kind":"array","summary":"Contiguous fixed-size storage with constant-time indexed access.","complexity":{"access":"O(1)","insert":"O(n)","search":"O(n)"},"useCases":["Image pixels","Lookup tables","Mathematical vectors"],"operations":["search","insert","remove"]},
+        {"id":"vector","name":"Dynamic Array / Vector","kind":"array","summary":"Resizable contiguous storage that grows by allocating a larger backing array.","complexity":{"access":"O(1) amortized insert","insert":"O(n) worst case","search":"O(n)"},"useCases":["General-purpose collections","Buffers","Dynamic result sets"],"operations":["insert","remove","search"]},
+        {"id":"singly_linked_list","name":"Singly Linked List","kind":"linked","summary":"Nodes contain a value and a next pointer, enabling cheap insertion at known positions.","complexity":{"access":"O(n)","insert":"O(1) at known node","search":"O(n)"},"useCases":["Undo history","Hash-table chains","Streaming pipelines"],"operations":["insert","remove","search"]},
+        {"id":"doubly_linked_list","name":"Doubly Linked List","kind":"linked","summary":"Nodes keep both next and previous links for bidirectional traversal.","complexity":{"access":"O(n)","insert":"O(1) at known node","search":"O(n)"},"useCases":["Browser history","LRU caches","Music playlists"],"operations":["insert","remove","search"]},
+        {"id":"circular_list","name":"Circular Linked List","kind":"circular","summary":"The last node links to the first, supporting round-robin traversal without an end pointer.","complexity":{"access":"O(n)","insert":"O(1) at tail","search":"O(n)"},"useCases":["Round-robin schedules","Multiplayer turns","Circular buffers"],"operations":["insert","remove","search"]}
+      ]
+    },
+    {
+      "name": "Stacks and Queues",
+      "items": [
+        {"id":"stack","name":"Stack","kind":"stack","summary":"Last-in, first-out container used for reversible state and call-like workflows.","complexity":{"push":"O(1)","pop":"O(1)","peek":"O(1)"},"useCases":["Undo stacks","Expression evaluation","DFS"],"operations":["push","pop","peek"]},
+        {"id":"queue","name":"Queue","kind":"queue","summary":"First-in, first-out container that processes work in arrival order.","complexity":{"enqueue":"O(1)","dequeue":"O(1)","front":"O(1)"},"useCases":["Print jobs","Task workers","BFS"],"operations":["enqueue","dequeue","peek"]},
+        {"id":"deque","name":"Deque","kind":"queue","summary":"Double-ended queue supporting insertion and removal at either endpoint.","complexity":{"ends":"O(1)","middle":"O(n)"},"useCases":["Sliding windows","Palindromes","Scheduler queues"],"operations":["push_front","push_back","pop_front","pop_back","search"]}
+      ]
+    },
+    {
+      "name": "Hashing and Lookup",
+      "items": [
+        {"id":"hash_set","name":"Hash Set","kind":"hash","summary":"Stores unique keys in buckets chosen by a hash function.","complexity":{"insert":"O(1) average","search":"O(1) average","worst":"O(n)"},"useCases":["Duplicate detection","Membership checks","Visited vertices"],"operations":["insert","remove","search"]},
+        {"id":"hash_map","name":"Hash Map / Dictionary","kind":"hash","summary":"Maps keys to values with hash-based lookup; collisions are handled within buckets.","complexity":{"get":"O(1) average","put":"O(1) average","worst":"O(n)"},"useCases":["Caches","Frequency maps","Configuration indexes"],"operations":["insert","remove","search"]},
+        {"id":"hash_table","name":"Hash Table with Chaining","kind":"hash","summary":"Collision chains preserve multiple keys that land in the same bucket.","complexity":{"average":"O(1)","chain":"O(k)","rehash":"O(n)"},"useCases":["Symbol tables","Routing maps","Compact indexes"],"operations":["insert","remove","search"]}
+      ]
+    },
+    {
+      "name": "Trees and Heaps",
+      "items": [
+        {"id":"binary_tree","name":"Binary Tree","kind":"tree","summary":"Each node has at most two children; shape determines traversal behavior.","complexity":{"build":"O(n)","traverse":"O(n)","space":"O(n)"},"useCases":["Hierarchies","Expression trees","Decision structures"],"operations":["insert","remove","search"]},
+        {"id":"bst","name":"Binary Search Tree","kind":"tree","summary":"Left values are smaller and right values are larger, enabling ordered search.","complexity":{"search":"O(h)","insert":"O(h)","unbalanced":"O(n)"},"useCases":["Ordered indexes","Range lookup","Autocomplete internals"],"operations":["insert","remove","search"]},
+        {"id":"avl","name":"AVL Tree","kind":"tree","summary":"A self-balancing binary search tree that maintains a height difference of at most one.","complexity":{"search":"O(log n)","insert":"O(log n)","rotate":"O(1)"},"useCases":["Guaranteed ordered lookup","Frequency indexes","Databases"],"operations":["insert","remove","search","balance"]},
+        {"id":"heap","name":"Binary Heap","kind":"heap","summary":"A complete binary tree that keeps the highest or lowest priority at the root.","complexity":{"insert":"O(log n)","peek":"O(1)","pop":"O(log n)"},"useCases":["Priority queues","Task schedulers","Top-K results"],"operations":["insert","remove","peek"]},
+        {"id":"trie","name":"Trie / Prefix Tree","kind":"trie","summary":"Characters or tokens are stored along paths, sharing prefixes between keys.","complexity":{"insert":"O(length)","search":"O(length)","space":"O(sum lengths)"},"useCases":["Autocomplete","Dictionaries","IP routing"],"operations":["insert","remove","search"]}
+      ]
+    },
+    {
+      "name": "Graphs and Traversal",
+      "items": [
+        {"id":"graph_list","name":"Graph - Adjacency List","kind":"graph","summary":"Stores each vertex's neighbors compactly; ideal for sparse graphs.","complexity":{"space":"O(V+E)","traversal":"O(V+E)","edge lookup":"O(degree)"},"useCases":["Social networks","Dependency graphs","Road networks"],"operations":["bfs","dfs","search","insert"]},
+        {"id":"graph_matrix","name":"Graph - Adjacency Matrix","kind":"graph_matrix","summary":"Uses a matrix row/column cell for each possible edge and checks connections quickly.","complexity":{"space":"O(V^2)","edge lookup":"O(1)","traversal":"O(V^2)"},"useCases":["Dense graphs","Small network models","Floyd-style algorithms"],"operations":["bfs","dfs","search","insert"]},
+        {"id":"bfs","name":"Breadth-First Search","kind":"graph","summary":"Visits vertices level by level using a queue and is used for unweighted shortest paths.","complexity":{"time":"O(V+E)","space":"O(V)"},"useCases":["Shortest unweighted path","Level traversal","Web crawling"],"operations":["run","reset"]},
+        {"id":"dfs","name":"Depth-First Search","kind":"graph","summary":"Explores one branch deeply before backtracking, usually with a stack or recursion.","complexity":{"time":"O(V+E)","space":"O(V)"},"useCases":["Cycle detection","Topological sort","Maze exploration"],"operations":["run","reset"]}
+      ]
+    },
+    {
+      "name": "Range Queries and Disjoint Sets",
+      "items": [
+        {"id":"segment_tree","name":"Segment Tree","kind":"tree_array","summary":"Stores aggregate values for intervals so range queries and point updates are fast.","complexity":{"build":"O(n)","query":"O(log n)","update":"O(log n)"},"useCases":["Range sums","Range min/max","Online analytics"],"operations":["build","search","update"]},
+        {"id":"fenwick_tree","name":"Fenwick Tree / BIT","kind":"tree_array","summary":"Uses a compact prefix-sum array where parent ranges are defined by low bits.","complexity":{"build":"O(n log n)","query":"O(log n)","update":"O(log n)"},"useCases":["Prefix counts","Inversion counting","Dynamic frequencies"],"operations":["build","search","update"]},
+        {"id":"union_find","name":"Union-Find / Disjoint Set","kind":"disjoint","summary":"Tracks partitions of elements and supports near-constant-time union and find with path compression.","complexity":{"find":"O(alpha(n))","union":"O(alpha(n))","space":"O(n)"},"useCases":["Connectivity","Kruskal's algorithm","Grouping accounts"],"operations":["union","find","build"]}
+      ]
+    },
+    {
+      "name": "Probabilistic and Advanced",
+      "items": [
+        {"id":"bloom_filter","name":"Bloom Filter","kind":"hash","summary":"A compact bit array that can report possible membership and definitively report non-membership.","complexity":{"insert":"O(k)","query":"O(k)","space":"O(m)"},"useCases":["Cache guards","Duplicate URL checks","Database prefilters"],"operations":["insert","search","build"]},
+        {"id":"skip_list","name":"Skip List","kind":"skip_list","summary":"Layered linked lists add express lanes for logarithmic expected search and insertion.","complexity":{"average":"O(log n)","worst":"O(n)","space":"O(n) expected"},"useCases":["Ordered caches","Concurrent indexes","Redis-style sets"],"operations":["insert","remove","search"]}
+      ]
+    }
+  ]
+}

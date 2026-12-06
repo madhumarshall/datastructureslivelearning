@@ -1,0 +1,8 @@
+.build/
+__pycache__/
+*.py[cod]
+*.o
+*.obj
+*.pdb
+dsvl_engine
+dsvl_engine.exe

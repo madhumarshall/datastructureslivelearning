@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Structures Visual Learning</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">DS</div>
+        <div><h1>Visual Learning</h1><span>C++ trace lab</span></div>
+      </div>
+      <label class="search-label" for="structure-search">Find a structure</label>
+      <input id="structure-search" class="search" type="search" placeholder="array, tree, graph...">
+      <label class="search-label" for="program-language">Complete-program language</label>
+      <select id="program-language" class="search">
+        <option value="cpp">C++</option>
+        <option value="java">Java</option>
+        <option value="python">Python</option>
+      </select>
+      <nav id="catalog" class="catalog" aria-label="Data structure catalog"></nav>
+      <div class="sidebar-footer">
+        <span id="engine-badge" class="badge">Checking engine...</span>
+        <button id="exit-button" class="danger-button">Exit / End session</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <button id="back-button" class="link-button">Back to catalog</button>
+          <div id="breadcrumbs" class="breadcrumbs">Linear Structures / Fixed Array</div>
+        </div>
+        <div class="status-line">
+          <span class="status-dot"></span>
+          <span>localhost only</span>
+          <button id="audio-toggle" class="icon-button" title="Toggle audio narration" aria-pressed="false">Audio off</button>
+        </div>
+      </header>
+
+      <section id="welcome" class="welcome">
+        <h2>Choose a data structure</h2>
+        <p>Run a C++-backed operation and watch memory, pointers, comparisons, allocations, and CPU/RAM behavior step by step.</p>
+      </section>
+
+      <section id="workspace" class="workspace" hidden>
+        <div class="topic-header">
+          <div>
+            <span id="topic-group" class="eyebrow"></span>
+            <h2 id="topic-name"></h2>
+            <p id="topic-summary"></p>
+          </div>
+          <div class="complexity-badge" id="primary-complexity"></div>
+        </div>
+
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-tab="overview">Overview</button>
+          <button class="tab" data-tab="visualizer">Visualizer</button>
+          <button class="tab" data-tab="memory">Memory &amp; CPU</button>
+          <button class="tab" data-tab="learn">Complexity &amp; use cases</button>
+        </div>
+
+        <section class="tab-panel active" id="tab-overview">
+          <div class="overview-grid">
+            <article class="card">
+              <h3>How it works</h3>
+              <p id="overview-description"></p>
+              <div id="operation-list" class="chip-row"></div>
+            </article>
+            <article class="card">
+              <h3>Representative use cases</h3>
+              <ul id="use-case-list"></ul>
+            </article>
+            <article class="card">
+              <h3>Complexity</h3>
+              <div id="complexity-grid" class="complexity-grid"></div>
+            </article>
+            <article class="card accent-card">
+              <h3>Try it</h3>
+              <p>Switch to the Visualizer tab, select an operation, and run the trace. The selected index and active memory cells will move as the C++ engine records each step.</p>
+              <button id="open-visualizer" class="primary-button">Open visualizer</button>
+            </article>
+            <article class="card wide-card program-card">
+              <div class="card-heading">
+                <h3 id="program-title">Complete C++ program</h3>
+                <button id="copy-program" class="secondary-button">Copy program</button>
+              </div>
+              <pre id="complete-program">Loading complete program...</pre>
+            </article>
+          </div>
+        </section>
+
+        <section class="tab-panel" id="tab-visualizer">
+          <div class="control-panel">
+            <label>Operation <select id="operation"></select></label>
+            <label>Value <input id="value-input" type="number" value="42"></label>
+            <label>Index <input id="index-input" type="number" value="2"></label>
+            <label>Initial values <input id="initial-input" type="text" value="3, 7, 12, 18, 25"></label>
+            <button id="run-button" class="primary-button">Run C++ trace</button>
+          </div>
+
+          <div class="metrics" id="metrics">
+            <div><span>Step</span><strong id="metric-step">0 / 0</strong></div>
+            <div><span>Elapsed</span><strong id="metric-elapsed">0 ms</strong></div>
+            <div><span>Process CPU</span><strong id="metric-cpu">0 ms</strong></div>
+            <div><span>Process RAM</span><strong id="metric-rss">0</strong></div>
+            <div><span>Logical memory</span><strong id="metric-memory">0 B</strong></div>
+            <div><span>Comparisons</span><strong id="metric-comparisons">0</strong></div>
+          </div>
+
+          <div class="visual-layout">
+            <div class="visual-card">
+              <div class="card-heading">
+                <h3>State visualization</h3>
+                <span id="visual-kind" class="badge muted"></span>
+              </div>
+              <div id="visualization" class="visualization"></div>
+              <div class="timeline">
+                <button id="previous-button" class="secondary-button">Previous</button>
+                <button id="play-button" class="primary-button">Play</button>
+                <button id="next-button" class="secondary-button">Next step</button>
+                <button id="reset-button" class="ghost-button">Reset</button>
+                <label class="speed">Speed <input id="speed-input" type="range" min="300" max="1800" value="900" step="100"><span id="speed-label">0.9s</span></label>
+              </div>
+            </div>
+            <div class="step-card">
+              <span id="step-kind" class="eyebrow">Ready</span>
+              <h3 id="step-title">Run an operation</h3>
+              <p id="step-description">The trace will explain allocations, pointer changes, comparisons, and the resulting state.</p>
+              <pre id="pseudocode">state = current_elements</pre>
+              <button id="speak-step" class="secondary-button">Speak this step</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="tab-panel" id="tab-memory">
+          <div class="overview-grid">
+            <article class="card wide-card">
+              <h3>Logical memory map</h3>
+              <p class="muted-text">Addresses are educational logical addresses. The process RSS value comes from the real engine process.</p>
+              <table class="memory-table">
+                <thead><tr><th>Slot</th><th>Logical address</th><th>Value</th><th>State</th></tr></thead>
+                <tbody id="memory-rows"></tbody>
+              </table>
+            </article>
+            <article class="card">
+              <h3>Allocation events</h3>
+              <div id="allocation-events" class="event-list"></div>
+            </article>
+            <article class="card">
+              <h3>CPU and RAM meaning</h3>
+              <ul>
+                <li><strong>Logical memory</strong> estimates the visible element storage.</li>
+                <li><strong>Process RSS</strong> is the engine's actual resident working set.</li>
+                <li><strong>CPU time</strong> is measured by the trace engine, but very small operations may round near zero.</li>
+                <li><strong>Comparisons and allocations</strong> are instrumented operation counts.</li>
+              </ul>
+            </article>
+          </div>
+        </section>
+
+        <section class="tab-panel" id="tab-learn">
+          <div class="overview-grid">
+            <article class="card">
+              <h3>Time and space</h3>
+              <div id="learn-complexity" class="complexity-grid"></div>
+            </article>
+            <article class="card">
+              <h3>What to watch</h3>
+              <ul id="learning-points"></ul>
+            </article>
+            <article class="card wide-card">
+              <h3>Operation walkthrough</h3>
+              <ol id="walkthrough"></ol>
+            </article>
+          </div>
+        </section>
+      </section>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
