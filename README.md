@@ -41,7 +41,11 @@ Ubuntu:
 
 ```bash
 cd /mnt/c/Agents/DataStructuresVisualLearning
-python3 run.py
+./run.py
+./runManually.py
+./runManuallyUi.sh
+# Permission-safe fallback:
+bash ./runManuallyUi.sh
 ```
 
 `run.py` (and the thin `runManuallyUi.py` wrapper):
