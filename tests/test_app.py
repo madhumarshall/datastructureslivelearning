@@ -143,6 +143,17 @@ class DataStructuresVisualLearningTests(unittest.TestCase):
             with urllib.request.urlopen(f"{base}/api/status", timeout=5) as response:
                 status = json.load(response)
             self.assertIn(status["engine"], {"cplusplus", "python-reference"})
+            with urllib.request.urlopen(f"{base}/api/catalog", timeout=5) as response:
+                catalog = json.load(response)
+            catalog_items = [
+                item for group in catalog["groups"] for item in group["items"]
+            ]
+            expected_ids = {
+                item["id"]
+                for group in APP.CATALOG["groups"]
+                for item in group["items"]
+            }
+            self.assertEqual({item["id"] for item in catalog_items}, expected_ids)
             with urllib.request.urlopen(
                 f"{base}/api/program?language=java&structure=singly_linked_list",
                 timeout=5,
@@ -223,6 +234,20 @@ class DataStructuresVisualLearningTests(unittest.TestCase):
         self.assertIn("LOGICAL HEAP / STORAGE", completed.stdout)
         self.assertIn("Rewire pointers", completed.stdout)
         self.assertIn("Final state", completed.stdout)
+
+    def test_browser_launcher_delegates_to_existing_app(self) -> None:
+        completed = subprocess.run(
+            [sys.executable, str(ROOT / "runManuallyUi.py"), "--check"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        report = json.loads(completed.stdout)
+        self.assertEqual(report["groups"], 7)
+        self.assertEqual(report["structures"], 25)
 
     def test_cpp_live_mode_never_returns_error_without_compiler(self) -> None:
         completed = subprocess.run(

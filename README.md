@@ -17,6 +17,26 @@ cd C:\Agents\DataStructuresVisualLearning
 python run.py
 ```
 
+The normalized browser launcher names are also supported:
+
+```powershell
+python .\runManuallyUi.py
+```
+
+```bash
+./runManuallyUi.sh
+```
+
+Both commands delegate to the existing `run.py` launcher, including its native
+engine build, fallback mode, catalog, server, and browser behavior. The shell
+entry point invokes the Python file through Python, avoiding direct execution
+permission errors. For a headless or startup-only check:
+
+```bash
+python runManuallyUi.py --check
+python runManuallyUi.py --port 8765 --no-browser
+```
+
 Ubuntu:
 
 ```bash
@@ -24,7 +44,7 @@ cd /mnt/c/Agents/DataStructuresVisualLearning
 python3 run.py
 ```
 
-`run.py`:
+`run.py` (and the thin `runManuallyUi.py` wrapper):
 
 1. Validates the catalog.
 2. Detects a user-accessible C++17 compiler.
