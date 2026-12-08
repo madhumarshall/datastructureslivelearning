@@ -14,6 +14,7 @@ from typing import Any
 from programs.catalog import line_numbered
 from programs.languages import LANGUAGE_LABELS, language_program
 from programs.live_debugger import engine_trace_as_live, run_cpp, run_java, run_python
+from latest_updates import check_latest_updates, format_latest_updates
 
 ROOT = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("dsvl_runtime", ROOT / "run.py")
@@ -734,6 +735,7 @@ def interactive() -> int:
         language = menu(
             "Choose program language",
             [
+                ("Latest Updates - official docs and release notes", "latest"),
                 ("C++ (25 complete programs)", "cpp"),
                 ("Java (25 complete programs)", "java"),
                 ("Python (25 complete programs)", "python"),
@@ -742,6 +744,10 @@ def interactive() -> int:
         )
         if language == EXIT:
             return 0
+        if language == "latest":
+            print(format_latest_updates(check_latest_updates()))
+            input("\nEnter to return to the menu: ")
+            continue
         result = interactive_language(str(language))
         if result == EXIT:
             return 0
@@ -777,6 +783,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--delay", type=float, default=0.15, help="Seconds between auto-play steps.")
     parser.add_argument("--show-program", action="store_true", help="Print the complete C++ program for --structure.")
     parser.add_argument("--save-program", type=Path, help="Save the complete C++ program to this path.")
+    parser.add_argument("--latest", action="store_true",
+                        help="Check a bounded set of official updates with cache fallback.")
     return parser.parse_args()
 
 
@@ -789,6 +797,9 @@ def main() -> int:
             file=sys.stderr,
         )
         return 2
+    if args.latest:
+        print(format_latest_updates(check_latest_updates()))
+        return 0
     if args.list:
         list_programs(args.language)
         return 0

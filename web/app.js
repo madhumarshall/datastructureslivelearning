@@ -14,6 +14,9 @@ const state = {
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => Array.from(document.querySelectorAll(selector));
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, character => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+}[character]));
 const bytes = (value) => {
   if (!value) return "0 B";
   const units = ["B", "KiB", "MiB", "GiB"];
@@ -584,6 +587,35 @@ $("#audio-toggle").addEventListener("click", () => {
   if (state.audio) speakStep(); else window.speechSynthesis?.cancel();
 });
 $("#open-visualizer").addEventListener("click", () => switchTab("visualizer"));
+$("#latest-updates-close").addEventListener("click", () => $("#latest-updates-dialog").close());
+$("#latest-updates-button").addEventListener("click", async () => {
+  const dialog = $("#latest-updates-dialog");
+  const content = $("#latest-updates-content");
+  content.innerHTML = "<p>Checking official sources...</p>";
+  dialog.showModal();
+  try {
+    const updates = await api("/api/latest-updates");
+    content.innerHTML = `
+      <div class="updates-head"><h2>Latest Updates</h2>
+      <strong class="${updates.online ? "updates-online" : "updates-fallback"}">${escapeHtml(updates.status.toUpperCase())}</strong></div>
+      <p class="muted-text">Checked at ${escapeHtml(updates.checked_at)}</p>
+      ${updates.sources.map(source => `
+        <section class="updates-source">
+          <strong class="${source.status === "online" ? "updates-online" : "updates-fallback"}">
+            ${escapeHtml(source.status.toUpperCase())} · ${escapeHtml(source.name)}
+          </strong>
+          ${source.latest_release ? `<p><b>Latest release:</b> ${escapeHtml(source.latest_release)}</p>` : ""}
+          <p><b>What changed:</b> ${escapeHtml(source.what_changed)}</p>
+          <p><b>Why it matters:</b> ${escapeHtml(source.why_it_matters)}</p>
+          <p><b>Learn next:</b> ${escapeHtml(source.learn_next)}</p>
+          <a href="${escapeHtml(source.url)}" target="_blank" rel="noreferrer">Official source</a>
+          ${source.release_url && source.release_url !== source.url ? ` · <a href="${escapeHtml(source.release_url)}" target="_blank" rel="noreferrer">Release notes</a>` : ""}
+        </section>`).join("")}
+      <p class="muted-text">${escapeHtml(updates.limitation)}</p>`;
+  } catch (error) {
+    content.innerHTML = `<p>Updates could not be checked: ${escapeHtml(error.message)}</p>`;
+  }
+});
 $("#back-button").addEventListener("click", () => {
   stopPlayback();
   $("#workspace").hidden = true;

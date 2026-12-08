@@ -59,6 +59,23 @@ bash ./runManuallyUi.sh
 
 No third-party Python or JavaScript package is required. The app uses only the Python standard library and browser APIs.
 
+## Latest Updates
+
+Choose **Latest Updates** in the browser, choose it in the terminal manual, or
+run either direct command:
+
+```bash
+python run.py --latest
+python runManually.py --latest
+```
+
+The checker uses only the Python standard library and a bounded set of three
+official/current C++, Python collections, and Java utility collections sources.
+It records checked-at UTC time, distinguishes online from cached/local fallback,
+and explains verified changes, why they matter, and what to learn next. If a
+source does not provide structured release information, no release or feature
+is inferred.
+
 ## Native C++ mode and reference mode
 
 The preferred mode is a native C++ trace engine. On a machine with `g++`, `clang++`, `c++`, or an MSVC `cl` developer environment available on `PATH`, `run.py` compiles `engine/main.cpp` automatically into `.build/`.

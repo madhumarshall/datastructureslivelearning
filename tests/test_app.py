@@ -154,6 +154,12 @@ class DataStructuresVisualLearningTests(unittest.TestCase):
                 for item in group["items"]
             }
             self.assertEqual({item["id"] for item in catalog_items}, expected_ids)
+            with mock.patch.object(APP, "check_latest_updates", return_value={
+                "academy": "test", "checked_at": "now", "status": "fallback",
+                "online": False, "sources": [], "limitation": "test",
+            }):
+                with urllib.request.urlopen(f"{base}/api/latest-updates", timeout=5) as response:
+                    self.assertEqual(json.load(response)["status"], "fallback")
             with urllib.request.urlopen(
                 f"{base}/api/program?language=java&structure=singly_linked_list",
                 timeout=5,

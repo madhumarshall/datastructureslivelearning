@@ -6,3 +6,5 @@ __pycache__/
 *.pdb
 dsvl_engine
 dsvl_engine.exe
+data/latest_updates_cache.json
+data/latest_updates_cache.json.new

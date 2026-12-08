@@ -20,6 +20,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from latest_updates import check_latest_updates, format_latest_updates
+
 ROOT = Path(__file__).resolve().parent
 ENGINE_SOURCE = ROOT / "engine" / "main.cpp"
 WEB_DIR = ROOT / "web"
@@ -653,6 +655,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/catalog":
             self.send_json(200, CATALOG)
             return
+        if path == "/api/latest-updates":
+            self.send_json(200, check_latest_updates())
+            return
         if path == "/api/program":
             query = urllib.parse.parse_qs(parsed.query)
             language = query.get("language", ["cpp"])[0]
@@ -775,6 +780,8 @@ def parse_args() -> argparse.Namespace:
                         help="Compile-check every complete C++ example with the detected compiler.")
     parser.add_argument("--doctor", action="store_true", help="Show portable environment and setup diagnostics.")
     parser.add_argument("--check", action="store_true", help="Print catalog and toolchain status.")
+    parser.add_argument("--latest", action="store_true",
+                        help="Check a bounded set of official updates with cache fallback.")
     return parser.parse_args()
 
 
@@ -836,6 +843,9 @@ def main() -> int:
     if not 1024 <= args.port <= 65535:
         print("--port must be between 1024 and 65535.", file=sys.stderr)
         return 2
+    if args.latest:
+        print(format_latest_updates(check_latest_updates()))
+        return 0
     try:
         catalog = load_catalog()
     except RuntimeError as exc:
